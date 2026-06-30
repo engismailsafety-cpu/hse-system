@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPP HSE System - Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        .sidebar { background: white; border-right: 1px solid #e5e7eb; min-height: 100vh; }
+        .nav-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px 16px;
+            border-radius: 12px;
+            color: #374151;
+            transition: all 0.2s;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .nav-item:hover { background: #f3f4f6; }
+        .nav-item.active { background: #dbeafe; color: #2563eb; font-weight: 600; }
+        .nav-item i { width: 20px; text-align: center; }
+        .stat-card {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            border: 1px solid #f3f4f6;
+            transition: all 0.3s;
+            cursor: pointer;
+        }
+        .stat-card:hover { transform: translateY(-4px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+        .badge-provider {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .badge-email { background: #dbeafe; color: #1e40af; }
+        .badge-github { background: #24292e; color: white; }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+<!-- Top Navigation -->
+<nav class="bg-white shadow-sm sticky top-0 z-20 border-b">
+    <div class="px-6 py-3 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
+                <i class="fas fa-hard-hat text-white"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-gray-800">EPP HSE System</h1>
+                <p class="text-xs text-gray-500">Safety Management Platform</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <span id="userName" class="text-sm font-medium text-gray-700">Loading...</span>
+            <span id="providerBadge" class="badge-provider badge-email">📧 Email</span>
+            <button onclick="logout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded-lg text-sm transition">
+                <i class="fas fa-sign-out-alt"></i> Logout
+            </button>
+        </div>
+    </div>
+</nav>
+
+<div class="flex">
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white border-r min-h-screen">
+        <div class="p-4">
+            <div class="p-4 bg-blue-50 rounded-xl mb-4">
+                <p class="text-xs text-gray-500">Injury-Free Days</p>
+                <p class="text-2xl font-bold text-blue-600" id="injuryFreeDays">365</p>
+            </div>
+            
+            <a href="#" onclick="showPage('dashboard')" class="nav-item active" id="navDashboard">
+                <i class="fas fa-tachometer-alt"></i> Dashboard
+            </a>
+            <a href="#" onclick="showPage('observations')" class="nav-item" id="navObservations">
+                <i class="fas fa-eye"></i> Safety Observations
+            </a>
+            <a href="#" onclick="showPage('ptw')" class="nav-item" id="navPtw">
+                <i class="fas fa-file-signature"></i> PTW Register
+            </a>
+            <a href="#" onclick="showPage('incidents')" class="nav-item" id="navIncidents">
+                <i class="fas fa-exclamation-triangle"></i> Incidents
+            </a>
+            <a href="#" onclick="showPage('training')" class="nav-item" id="navTraining">
+                <i class="fas fa-graduation-cap"></i> Training
+            </a>
+            <a href="#" onclick="showPage('admin')" class="nav-item" id="navAdmin">
+                <i class="fas fa-cog"></i> Administration
+            </a>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 p-6">
+        <div id="pageContent">
+            <div class="text-center py-20">
+                <i class="fas fa-spinner fa-spin text-3xl text-blue-500"></i>
+                <p class="mt-4 text-gray-500">Loading dashboard...</p>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script src="https://kit.fontawesome.com/a8e6f8a5b0.js" crossorigin="anonymous"></script>
+<script>
+    // =====================================================
+    // Supabase Configuration
+    // =====================================================
+    const SUPABASE_URL = 'https://pcybgrpsritqbnpfeknd.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBjeWJncnBzcml0cWJucGZla25kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMzEzMjYsImV4cCI6MjA5MjgwNzMyNn0.M_cXs65hg-HpplJTs5D7JaOEx0ECb7FTcett7LYrRyw';
+    
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    let currentUser = null;
+    let userProfile = null;
+    let currentPage = 'dashboard';
+
+    // =====================================================
+    // 1. Check Authentication
+    // =====================================================
+    async function checkAuth() {
+        const { data: { user }, error } = await supabase.auth.getUser();
+        if (error || !user) {
+            window.location.href = 'login.html';
+            return;
+        }
+        currentUser = user;
+        
+        // Get user profile
+        const { data: profile } = await supabase
+            .from('users')
+            .select('*')
+            .eq('id', user.id)
+            .single();
+        userProfile = profile;
+        
+        // Update UI
+        document.getElementById('userName').innerText = profile?.full_name_en || user.email;
+        
+        const provider = user.app_metadata?.provider || 'email';
+        const badge = document.getElementById('providerBadge');
+        if (provider === 'github') {
+            badge.className = 'badge-provider badge-github';
+            badge.innerHTML = '<i class="fab fa-github"></i> GitHub';
+        } else {
+            badge.className = 'badge-provider badge-email';
+            badge.innerHTML = '📧 Email';
+        }
+        
+        return user;
+    }
+
+    // =====================================================
+    // 2. Logout
+    // =====================================================
+    window.logout = async function() {
+        await supabase.auth.signOut();
+        window.location.href = 'login.html';
+    };
+
+    // =====================================================
+    // 3. Navigation
+    // =====================================================
+    window.showPage = function(page) {
+        currentPage = page;
+        
+        // Update nav
+        document.querySelectorAll('.nav-item').forEach(el => el.classList.remove('active'));
+        const navMap = {
+            'dashboard': 'navDashboard',
+            'observations': 'navObservations',
+            'ptw': 'navPtw',
+            'incidents': 'navIncidents',
+            'training': 'navTraining',
+            'admin': 'navAdmin'
+        };
+        const navEl = document.getElementById(navMap[page]);
+        if (navEl) navEl.classList.add('active');
+        
+        // Load page
+        const content = document.getElementById('pageContent');
+        if (page === 'dashboard') loadDashboard(content);
+        else if (page === 'observations') loadObservationsPage(content);
+        else {
+            content.innerHTML = `
+                <div class="bg-white rounded-2xl p-8 text-center border">
+                    <i class="fas fa-construction text-4xl text-yellow-500 mb-3"></i>
+                    <h3 class="text-xl font-bold">Coming Soon</h3>
+                    <p class="text-gray-500 mt-2">This module is under development</p>
+                </div>
+            `;
+        }
+    };
+
+    // =====================================================
+    // 4. Dashboard
+    // =====================================================
+    async function loadDashboard(container) {
+        // Get stats
+        const { count: obsCount } = await supabase.from('safety_observations').select('*', { count: 'exact', head: true });
+        const { count: openObs } = await supabase.from('safety_observations').select('*', { count: 'exact', head: true }).eq('status', 'open');
+        const { count: ptwCount } = await supabase.from('ptw').select('*', { count: 'exact', head: true });
+        const { count: incidentCount } = await supabase.from('incidents').select('*', { count: 'exact', head: true });
+        
+        // Get recent observations
+        const { data: recentObs } = await supabase
+            .from('safety_observations')
+            .select('*, reported_by_user:reported_by(full_name_en)')
+            .order('created_at', { ascending: false })
+            .limit(5);
+        
+        container.innerHTML = `
+            <div>
+                <h2 class="text-2xl font-bold text-gray-800 mb-1">Welcome, ${userProfile?.full_name_en || 'User'}!</h2>
+                <p class="text-gray-500 mb-6">EPP HSE Safety Management Dashboard</p>
+                
+                <!-- Stats -->
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-5 mb-8">
+                    <div class="stat-card">
+                        <div class="flex justify-between">
+                            <div><p class="text-gray-500 text-sm">Observations</p><p class="text-3xl font-bold text-blue-600">${obsCount || 0}</p></div>
+                            <i class="fas fa-eye text-3xl text-blue-400"></i>
+                        </div>
+                        <p class="text-xs text-gray-400 mt-2">Open: ${openObs || 0}</p>
+                    </div>
+                    <div class="stat-card">
+                        <div class="flex justify-between">
+                            <div><p class="text-gray-500 text-sm">PTWs</p><p class="text-3xl font-bold text-green-600">${ptwCount || 0}</p></div>
+                            <i class="fas fa-file-signature text-3xl text-green-400"></i>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="flex justify-between">
+                            <div><p class="text-gray-500 text-sm">Incidents</p><p class="text-3xl font-bold text-red-600">${incidentCount || 0}</p></div>
+                            <i class="fas fa-exclamation-triangle text-3xl text-red-400"></i>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="flex justify-between">
+                            <div><p class="text-gray-500 text-sm">Injury-Free Days</p><p class="text-3xl font-bold text-purple-600" id="dashInjuryDays">365</p></div>
+                            <i class="fas fa-heartbeat text-3xl text-purple-400"></i>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Recent Observations -->
+                <div class="bg-white rounded-2xl p-6 border">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="font-bold text-lg">📋 Recent Observations</h3>
+                        <button onclick="showPage('observations')" class="text-blue-600 hover:text-blue-800 text-sm">View All →</button>
+                    </div>
+                    ${recentObs && recentObs.length > 0 ? recentObs.map(obs => `
+                        <div class="flex items-center justify-between py-2 border-b last:border-0">
+                            <div>
+                                <p class="font-medium text-gray-800">${obs.title}</p>
+                                <p class="text-sm text-gray-500">${obs.reported_by_user?.full_name_en || 'Unknown'} • ${new Date(obs.reported_at).toLocaleDateString()}</p>
+                            </div>
+                            <span class="status-badge status-${obs.status}">${obs.status.replace('_', ' ')}</span>
+                        </div>
+                    `).join('') : '<p class="text-gray-500 text-center py-4">No observations yet</p>'}
+                </div>
+            </div>
+        `;
+        
+        // Update injury-free days
+        const { data: lastLTI } = await supabase
+            .from('incidents')
+            .select('incident_date')
+            .eq('type', 'LTI')
+            .order('incident_date', { ascending: false })
+            .limit(1);
+        
+        if (lastLTI && lastLTI.length > 0) {
+            const days = Math.floor((Date.now() - new Date(lastLTI[0].incident_date)) / (1000 * 60 * 60 * 24));
+            document.getElementById('dashInjuryDays').innerText = days;
+            document.getElementById('injuryFreeDays').innerText = days;
+        }
+    }
+
+    // =====================================================
+    // 5. Observations Page (redirect to full page)
+    // =====================================================
+    function loadObservationsPage(container) {
+        container.innerHTML = `
+            <div class="bg-white rounded-2xl p-8 text-center border">
+                <i class="fas fa-eye text-4xl text-blue-500 mb-3"></i>
+                <h3 class="text-xl font-bold">Safety Observations</h3>
+                <p class="text-gray-500 mt-2">Full observations management module</p>
+                <a href="observations.html" class="inline-block mt-4 bg-blue-600 text-white px-6 py-2 rounded-xl hover:bg-blue-700 transition">
+                    <i class="fas fa-arrow-right ml-2"></i> Open Observations
+                </a>
+            </div>
+        `;
+    }
+
+    // =====================================================
+    // 6. Initialize
+    // =====================================================
+    (async function init() {
+        await checkAuth();
+        showPage('dashboard');
+    })();
+</script>
+
+</body>
+</html>

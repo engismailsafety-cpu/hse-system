@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPP HSE System - Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        body {
+            background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .login-card {
+            backdrop-filter: blur(10px);
+            background: rgba(255,255,255,0.95);
+            border-radius: 32px;
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25);
+            max-width: 420px;
+            width: 100%;
+            padding: 40px 32px;
+            text-align: center;
+        }
+        .logo {
+            width: 80px;
+            height: 80px;
+            background: linear-gradient(135deg, #3b82f6, #1e3a8a);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 16px;
+            box-shadow: 0 10px 25px -5px rgba(59,130,246,0.3);
+        }
+        .logo i { font-size: 36px; color: white; }
+        .input-field {
+            width: 100%;
+            border: 1px solid #d1d5db;
+            border-radius: 12px;
+            padding: 12px 16px;
+            font-size: 16px;
+            transition: all 0.3s;
+        }
+        .input-field:focus {
+            outline: none;
+            border-color: #3b82f6;
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.2);
+        }
+        .btn-primary {
+            background: linear-gradient(135deg, #1e3a8a, #3b82f6);
+            color: white;
+            border: none;
+            cursor: pointer;
+            width: 100%;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        .btn-primary:hover {
+            transform: scale(1.02);
+            box-shadow: 0 10px 25px -5px rgba(59,130,246,0.5);
+        }
+        .btn-github {
+            background: #24292e;
+            color: white;
+            border: none;
+            cursor: pointer;
+            width: 100%;
+            padding: 12px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            transition: all 0.3s;
+        }
+        .btn-github:hover {
+            transform: scale(1.02);
+            box-shadow: 0 10px 25px -5px rgba(36,41,46,0.5);
+        }
+        .divider {
+            display: flex;
+            align-items: center;
+            text-align: center;
+            color: #9ca3af;
+            font-size: 14px;
+            margin: 20px 0;
+        }
+        .divider::before,
+        .divider::after {
+            content: '';
+            flex: 1;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .divider::before { margin-left: 16px; }
+        .divider::after { margin-right: 16px; }
+        .error-msg { color: #dc2626; font-size: 14px; margin-top: 8px; display: none; }
+    </style>
+</head>
+<body>
+
+<div class="login-card">
+    <div class="logo">
+        <i class="fas fa-hard-hat"></i>
+    </div>
+    
+    <h1 class="text-2xl font-bold text-gray-800">EPP HSE System</h1>
+    <p class="text-gray-500 mt-1">Safety Management Platform</p>
+    
+    <!-- GitHub Login -->
+    <button id="githubBtn" class="btn-github mt-6">
+        <i class="fab fa-github text-xl"></i>
+        Sign in with GitHub
+    </button>
+    
+    <div class="divider"><span>or</span></div>
+    
+    <!-- Email/Password Login -->
+    <form id="loginForm">
+        <div class="mb-4">
+            <input type="email" id="email" class="input-field" placeholder="Email Address" required>
+        </div>
+        <div class="mb-4">
+            <input type="password" id="password" class="input-field" placeholder="Password" required>
+        </div>
+        <button type="submit" class="btn-primary">
+            <i class="fas fa-arrow-right ml-2"></i> Sign In
+        </button>
+        <div id="errorMsg" class="error-msg"></div>
+    </form>
+    
+    <div class="mt-6 text-center text-xs text-gray-400">
+        <p>🔐 Demo: admin@epp-system.com / Admin@123</p>
+        <p class="mt-1">👨‍💻 Or sign in with GitHub</p>
+    </div>
+</div>
+
+<script src="https://kit.fontawesome.com/a8e6f8a5b0.js" crossorigin="anonymous"></script>
+<script>
+    // =====================================================
+    // Supabase Configuration
+    // =====================================================
+    const SUPABASE_URL = 'https://pcybgrpsritqbnpfeknd.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBjeWJncnBzcml0cWJucGZla25kIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzcyMzEzMjYsImV4cCI6MjA5MjgwNzMyNn0.M_cXs65hg-HpplJTs5D7JaOEx0ECb7FTcett7LYrRyw';
+    
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    // =====================================================
+    // Check if user is already logged in
+    // =====================================================
+    (async function checkSession() {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+            window.location.href = 'index.html';
+        }
+    })();
+    
+    // =====================================================
+    // Email/Password Login
+    // =====================================================
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const email = document.getElementById('email').value;
+        const password = document.getElementById('password').value;
+        const errorMsg = document.getElementById('errorMsg');
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        
+        errorMsg.style.display = 'none';
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin ml-2"></i> Signing in...';
+        
+        const { data, error } = await supabase.auth.signInWithPassword({
+            email: email,
+            password: password
+        });
+        
+        if (error) {
+            errorMsg.innerText = '❌ ' + error.message;
+            errorMsg.style.display = 'block';
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-arrow-right ml-2"></i> Sign In';
+            return;
+        }
+        
+        if (data.user) {
+            window.location.href = 'index.html';
+        }
+    });
+    
+    // =====================================================
+    // GitHub Login
+    // =====================================================
+    document.getElementById('githubBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('githubBtn');
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin ml-2"></i> Redirecting...';
+        
+        const { data, error } = await supabase.auth.signInWithOAuth({
+            provider: 'github',
+            options: {
+                redirectTo: window.location.origin + '/index.html'
+            }
+        });
+        
+        if (error) {
+            alert('GitHub login failed: ' + error.message);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fab fa-github text-xl"></i> Sign in with GitHub';
+            return;
+        }
+        
+        if (data.url) {
+            window.location.href = data.url;
+        }
+    });
+</script>
+
+</body>
+</html>

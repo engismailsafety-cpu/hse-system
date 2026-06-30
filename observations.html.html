@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPP HSE - Safety Observations</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', sans-serif; }
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 12px;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .status-open { background: #fef3c7; color: #d97706; }
+        .status-in_progress { background: #dbeafe; color: #2563eb; }
+        .status-closed { background: #d1fae5; color: #059669; }
+        .status-rejected { background: #fee2e2; color: #dc2626; }
+        .severity-critical { background: #7f1d1d; color: white; }
+        .severity-high { background: #dc2626; color: white; }
+        .severity-medium { background: #f59e0b; color: white; }
+        .severity-low { background: #10b981; color: white; }
+        .card-hover { transition: all 0.3s; }
+        .card-hover:hover { transform: translateY(-4px); box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .modal-overlay { transition: all 0.3s ease; }
+    </style>
+</head>
+<body class="bg-gray-50">
+
+<!-- Top Navigation -->
+<nav class="bg-white shadow-sm sticky top-0 z-20 border-b">
+    <div class="px-6 py-3 flex justify-between items-center">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center">
+                <i class="fas fa-hard-hat text-white"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-gray-800">EPP HSE System</h1>
+                <p class="text-xs text-gray-500">Safety Observations</p>
+            </div>
+        </div>
+        <div class="flex items-center gap-4">
+            <span id="userName" class="text-sm font-medium text-gray-700">Loading...</span>
+            <button onclick="logout()" class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded-lg text-sm transition">
+                <i class="fas fa-sign-out-alt"></i> Logout
+            </button>
+        </div>
+    </div>
+</nav>
+
+<div class="p-6">
+    <!-- Header -->
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-800">Safety Observations</h1>
+            <p class="text-gray-500">Report and track safety observations in the workplace</p>
+        </div>
+        <button onclick="openNewObservationModal()" class="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl font-semibold shadow-md transition">
+            <i class="fas fa-plus ml-2"></i> New Observation
+        </button>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">
+        <div class="bg-white rounded-xl p-4 shadow-sm border">
+            <p class="text-gray-500 text-sm">Total</p>
+            <p class="text-2xl font-bold text-gray-800" id="statTotal">0</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-yellow-200">
+            <p class="text-gray-500 text-sm">Open</p>
+            <p class="text-2xl font-bold text-yellow-600" id="statOpen">0</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-blue-200">
+            <p class="text-gray-500 text-sm">In Progress</p>
+            <p class="text-2xl font-bold text-blue-600" id="statInProgress">0</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-green-200">
+            <p class="text-gray-500 text-sm">Closed</p>
+            <p class="text-2xl font-bold text-green-600" id="statClosed">0</p>
+        </div>
+        <div class="bg-white rounded-xl p-4 shadow-sm border border-red-200">
+            <p class="text-gray-500 text-sm">Rejected</p>
+            <p class="text-2xl font-bold text-red-600" id="statRejected">0</p>
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <div class="bg-white rounded-xl p-4 shadow-sm mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-6 gap-3">
+            <input type="text" id="searchInput" placeholder="🔍 Search..." class="border rounded-lg px-4 py-2 focus:ring-2 focus:ring-blue-500 outline-none">
+            <select id="typeFilter" class="border rounded-lg px-4 py-2">
+                <option value="">All Types</option>
+                <option value="Hazard">Hazard</option>
+                <option value="Violation">Violation</option>
+                <option value="Positive">Positive</option>
+                <option value="Suggestion">Suggestion</option>
+            </select>
+            <select id="statusFilter" class="border rounded-lg px-4 py-2">
+                <option value="">All Status</option>
+                <option value="open">Open</option>
+                <option value="in_progress">In Progress</option>
+                <option value="closed">Closed</option>
+                <option value="rejected">Rejected</option>
+            </select>
+            <select id="severityFilter" class="border rounded-lg px-4 py-2">
+                <option value="">All Severities</option>
+                <option value="Low">Low</option>
+                <option value="Medium">Medium</option>
+                <option value="High">High</option>
+                <option value="Critical">Critical</option>
+            </select>
+            <select id="plantFilter" class="border rounded-lg px-4 py-2">
+                <option value="">All Plants</option>
+                <option value="PDH">PDH</option>
+                <option value="PP">PP</option>
+                <option value="O&U">O&U</option>
+                <option value="Admin">Admin</option>
+            </select>
+            <button onclick="applyFilters()" class="bg-blue-600 text-white rounded-lg px-4 py-2 hover:bg-blue-700 transition">
+                <i class="fas fa-search ml-2"></i> Filter
+            </button>
+        </div>
+    </div>
+
+    <!-- Observations List -->
+    <div id="observationsContainer" class="space-y-4"></div>
+</div>
+
+<!-- New Observation Modal -->
+<div id="observationModal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 overflow-y-auto">
+    <div class="bg-white rounded-2xl w-full max-w-3xl my-8 mx-4 max-h-[90vh] overflow-y-auto">
+        <div class="sticky top-0 bg-white border-b px-6 py-4 flex justify-between items-center">
+            <h2 class="text-xl font-bold text-gray-800">New Safety Observation</h2>
+            <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">
+                <i class="fas fa-times"></i>
+            </button>
+        </div>
+        <div class="p-6">
+            <form id="observationForm" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Type *</label>
+                        <select id="obsType" class="w-full border rounded-lg px-3 py-2" required>
+                            <option value="Hazard">⚠️ Hazard</option>
+                            <option value="Violation">🚫 Violation</option>
+                            <option value="Positive">✅ Positive</option>
+                            <option value="Suggestion">💡 Suggestion</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Severity</label>
+                        <select id="obsSeverity" class="w-full border rounded-lg px-3 py-2">
+                            <option value="Low">🟢 Low</option>
+                            <option value="Medium" selected>🟡 Medium</option>
+                            <option value="High">🔴 High</option>
+                            <option value="Critical">⚠️ Critical</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Plant *</label>
+                        <select id="obsPlant" class="w-full border rounded-lg px-3 py-2" required>
+                            <option value="PDH">PDH</option>
+                            <option value="PP">PP</option>
+                            <option value="O&U">O&U</option>
+                            <option value="Admin">Admin</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Location</label>
+                        <input type="text" id="obsLocation" class="w-full border rounded-lg px-3 py-2" placeholder="e.g., Reactor Area">
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Title *</label>
+                    <input type="text" id="obsTitle" class="w-full border rounded-lg px-3 py-2" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Description *</label>
+                    <textarea id="obsDescription" rows="3" class="w-full border rounded-lg px-3 py-2" required></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Immediate Action Taken</label>
+                    <textarea id="obsImmediateAction" rows="2" class="w-full border rounded-lg px-3 py-2"></textarea>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Recommended Corrective Action</label>
+                    <textarea id="obsCorrectiveAction" rows="2" class="w-full border rounded-lg px-3 py-2"></textarea>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Assign To</label>
+                        <select id="obsAssignTo" class="w-full border rounded-lg px-3 py-2">
+                            <option value="">Select person</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700">Due Date</label>
+                        <input type="date" id="obsDueDate" class="w-full border rounded-lg px-3 py-2">
+                    </div>
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700">Urgency</label>
+                    <select id="obsUrgency" class="w-full border rounded-lg px-3 py-2">
+                        <option value="Immediate">🔴 Immediate</option>
+                        <option value="This Week" selected>🟡 This Week</option>
+                        <option value="This Month">🟢 This Month</option>
+                        <option value="Next Month">🔵 Next Month</option>
+                    </select>
+                </div>
+                
+                <button type="submit" class="w-full bg-blue-600 text-white py-3 rounded-xl font-semibold hover:bg-blue-700 transition">
+                    <i class="fas fa-save ml-2"></i> Submit Observation
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://kit.fontawesome.com/a8e6f8a5b0.js" crossorigin="anonymous"></script>
+<script type="module">
+    import { supabase, getCurrentUser, signOut, getUsers } from '../js/supabase.js';
+    import { 
+        getObservations, getObservationById, createObservation, 
+        reviewObservation, closeObservation, getObservationStats 
+    } from '../js/observations.js';
+    
+    let currentUser = null;
+    let allObservations = [];
+    let currentFilters = {};
+
+    // =====================================================
+    // 1. التحقق من تسجيل الدخول
+    // =====================================================
+    async function checkAuth() {
+        const user = await getCurrentUser();
+        if (!user) {
+            window.location.href = 'login.html';
+            return;
+        }
+        currentUser = user;
+        document.getElementById('userName').innerText = user.email;
+    }
+
+    // =====================================================
+    // 2. تسجيل الخروج
+    // =====================================================
+    window.logout = async function() {
+        await signOut();
+        window.location.href = 'login.html';
+    };
+
+    // =====================================================
+    // 3. تحميل المستخدمين للتعيين
+    // =====================================================
+    async function loadUsers() {
+        const users = await getUsers();
+        const select = document.getElementById('obsAssignTo');
+        select.innerHTML = '<option value="">Select person</option>';
+        users.forEach(user => {
+            select.innerHTML += `<option value="${user.id}">${user.full_name_en} (${user.employee_id})</option>`;
+        });
+    }
+
+    // =====================================================
+    // 4. تحميل الإحصائيات
+    // =====================================================
+    async function loadStats() {
+        const stats = await getObservationStats();
+        document.getElementById('statTotal').innerText = stats.total;
+        document.getElementById('statOpen').innerText = stats.open;
+        document.getElementById('statInProgress').innerText = stats.in_progress;
+        document.getElementById('statClosed').innerText = stats.closed;
+        document.getElementById('statRejected').innerText = stats.rejected;
+    }
+
+    // =====================================================
+    // 5. تحميل الملاحظات
+    // =====================================================
+    async function loadObservations() {
+        const container = document.getElementById('observationsContainer');
+        container.innerHTML = '<div class="text-center py-20"><i class="fas fa-spinner fa-spin text-3xl text-blue-500"></i><p>Loading...</p></div>';
+        
+        allObservations = await getObservations(currentFilters);
+        
+        if (allObservations.length === 0) {
+            container.innerHTML = `
+                <div class="bg-white rounded-2xl p-12 text-center border">
+                    <i class="fas fa-clipboard-list text-4xl text-gray-300 mb-3"></i>
+                    <p class="text-gray-500">No observations found</p>
+                    <button onclick="openNewObservationModal()" class="mt-3 text-blue-600 hover:text-blue-800">
+                        <i class="fas fa-plus ml-1"></i> Create your first observation
+                    </button>
+                </div>
+            `;
+            return;
+        }
+        
+        container.innerHTML = allObservations.map(obs => `
+            <div class="card-hover bg-white rounded-xl p-4 shadow-sm border" onclick="viewObservation('${obs.id}')">
+                <div class="flex justify-between items-start">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-3 mb-1 flex-wrap">
+                            <span class="text-xs text-gray-400 font-mono">${obs.observation_number}</span>
+                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold severity-${obs.severity?.toLowerCase()}">${obs.severity}</span>
+                            <span class="status-badge status-${obs.status}">${obs.status.replace('_', ' ')}</span>
+                        </div>
+                        <h3 class="font-semibold text-gray-800">${obs.title}</h3>
+                        <p class="text-sm text-gray-600 mt-1">${obs.description?.substring(0, 150)}${obs.description?.length > 150 ? '...' : ''}</p>
+                        <div class="flex items-center gap-4 mt-2 text-sm text-gray-500 flex-wrap">
+                            <span><i class="fas fa-user mr-1"></i> ${obs.reported_by_user?.full_name_en || 'Unknown'}</span>
+                            <span><i class="fas fa-map-marker-alt mr-1"></i> ${obs.plant} ${obs.location ? '- ' + obs.location : ''}</span>
+                            <span><i class="fas fa-clock mr-1"></i> ${new Date(obs.reported_at).toLocaleDateString()}</span>
+                            ${obs.assigned_to_user ? `<span><i class="fas fa-user-check mr-1"></i> ${obs.assigned_to_user.full_name_en}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="flex gap-2 flex-shrink-0">
+                        ${obs.status === 'open' ? `
+                            <button onclick="event.stopPropagation(); reviewObservationAction('${obs.id}', 'approved')" class="text-green-600 hover:text-green-800" title="Approve">
+                                <i class="fas fa-check-circle text-lg"></i>
+                            </button>
+                            <button onclick="event.stopPropagation(); reviewObservationAction('${obs.id}', 'rejected')" class="text-red-600 hover:text-red-800" title="Reject">
+                                <i class="fas fa-times-circle text-lg"></i>
+                            </button>
+                        ` : ''}
+                        ${obs.status !== 'closed' && obs.status !== 'rejected' ? `
+                            <button onclick="event.stopPropagation(); closeObservationAction('${obs.id}')" class="text-gray-600 hover:text-gray-800" title="Close">
+                                <i class="fas fa-check text-lg"></i>
+                            </button>
+                        ` : ''}
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // =====================================================
+    // 6. تطبيق الفلاتر
+    // =====================================================
+    window.applyFilters = function() {
+        currentFilters = {
+            search: document.getElementById('searchInput').value,
+            type: document.getElementById('typeFilter').value,
+            status: document.getElementById('statusFilter').value,
+            severity: document.getElementById('severityFilter').value,
+            plant: document.getElementById('plantFilter').value
+        };
+        loadObservations();
+    };
+
+    // =====================================================
+    // 7. فتح وإغلاق المودال
+    // =====================================================
+    window.openNewObservationModal = function() {
+        document.getElementById('observationForm').reset();
+        document.getElementById('observationModal').style.display = 'flex';
+    };
+
+    window.closeModal = function() {
+        document.getElementById('observationModal').style.display = 'none';
+    };
+
+    // =====================================================
+    // 8. عرض ملاحظة (منبثقة بسيطة)
+    // =====================================================
+    window.viewObservation = async function(id) {
+        const obs = await getObservationById(id);
+        if (!obs) {
+            alert('Could not load observation');
+            return;
+        }
+        
+        const details = `
+            📋 ${obs.observation_number}
+            📝 ${obs.title}
+            📄 ${obs.description}
+            🏷️ Type: ${obs.observation_type}
+            📍 Plant: ${obs.plant} ${obs.location ? '- ' + obs.location : ''}
+            👤 Reported by: ${obs.reported_by_user?.full_name_en || 'Unknown'}
+            📅 Date: ${new Date(obs.reported_at).toLocaleString()}
+            ⚠️ Severity: ${obs.severity}
+            📊 Status: ${obs.status}
+            👤 Assigned to: ${obs.assigned_to_user?.full_name_en || 'Not assigned'}
+            📅 Due: ${obs.due_date || 'Not set'}
+            🔧 Corrective Action: ${obs.corrective_action || 'None'}
+        `;
+        alert(details);
+    };
+
+    // =====================================================
+    // 9. مراجعة الملاحظة
+    // =====================================================
+    window.reviewObservationAction = async function(id, result) {
+        if (!confirm(`Approve this observation?`)) return;
+        const notes = prompt('Review notes:') || '';
+        
+        const response = await reviewObservation(id, notes, result);
+        if (response.success) {
+            alert('Observation reviewed successfully');
+            loadObservations();
+            loadStats();
+        } else {
+            alert('Error: ' + response.error);
+        }
+    };
+
+    // =====================================================
+    // 10. إغلاق الملاحظة
+    // =====================================================
+    window.closeObservationAction = async function(id) {
+        const notes = prompt('Closure notes:') || '';
+        if (!notes) return;
+        
+        const response = await closeObservation(id, notes);
+        if (response.success) {
+            alert('Observation closed successfully');
+            loadObservations();
+            loadStats();
+        } else {
+            alert('Error: ' + response.error);
+        }
+    };
+
+    // =====================================================
+    // 11. إرسال النموذج
+    // =====================================================
+    document.getElementById('observationForm')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        const originalText = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin ml-2"></i> Submitting...';
+        submitBtn.disabled = true;
+        
+        const data = {
+            type: document.getElementById('obsType').value,
+            title: document.getElementById('obsTitle').value,
+            description: document.getElementById('obsDescription').value,
+            location: document.getElementById('obsLocation').value,
+            plant: document.getElementById('obsPlant').value,
+            severity: document.getElementById('obsSeverity').value,
+            urgency: document.getElementById('obsUrgency').value,
+            immediate_action: document.getElementById('obsImmediateAction').value,
+            corrective_action: document.getElementById('obsCorrectiveAction').value,
+            assigned_to: document.getElementById('obsAssignTo').value || null,
+            due_date: document.getElementById('obsDueDate').value || null
+        };
+        
+        const response = await createObservation(data);
+        if (response.success) {
+            closeModal();
+            loadObservations();
+            loadStats();
+            alert('Observation submitted successfully!');
+        } else {
+            alert('Error: ' + response.error);
+        }
+        
+        submitBtn.innerHTML = originalText;
+        submitBtn.disabled = false;
+    });
+
+    // =====================================================
+    // 12. تهيئة الصفحة
+    // =====================================================
+    await checkAuth();
+    await loadUsers();
+    await loadStats();
+    await loadObservations();
+</script>
+</body>
+</html>
